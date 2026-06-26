@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="en" class="h-screen bg-[#0f0f0f] text-[#f1f1f1]">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EduStream - YouTube Style (Supabase Cloud Backend)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        yt: {
+                            bg: '#0f0f0f',
+                            nav: '#0f0f0f',
+                            search: '#121212',
+                            searchBorder: '#303030',
+                            searchBtn: '#222222',
+                            chip: '#272727',
+                            chipHover: '#3f3f3f',
+                            chipActive: '#f1f1f1',
+                            textSec: '#aaaaaa',
+                            red: '#ff0000',
+                            hover: '#272727'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #717171; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a0a0a0; }
+        .hide-scroll::-webkit-scrollbar { display: none; }
+       
+        .line-clamp-2 {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;  
+            overflow: hidden;
+        }
+
+        .player-timeline {
+            appearance: none;
+            width: 100%;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.3);
+            cursor: pointer;
+            outline: none;
+            transition: height 0.1s;
+        }
+        .player-timeline::-webkit-slider-thumb {
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ff0000;
+            cursor: pointer;
+            transition: transform 0.1s;
+            transform: scale(0);
+        }
+        .group:hover .player-timeline::-webkit-slider-thumb {
+            transform: scale(1);
+        }
+        .player-timeline:hover {
+            height: 6px;
+        }
+
+        .shorts-container {
+            scroll-snap-type: y mandatory;
+        }
+        .short-item {
+            scroll-snap-align: start;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col font-sans antialiased overflow-hidden select-none">
+
+    <nav class="flex items-center justify-between h-14 px-3 sm:px-4 bg-yt-nav border-b border-yt-searchBorder/20 flex-shrink-0 z-50">
+        <div class="flex items-center gap-2 sm:gap-4 flex-shrink-0">
+            <button class="p-2 rounded-full hover:bg-yt-hover hidden sm:block transition">
+                <svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M21 6H3V5h18v1zm0 5H3v1h18v-1zm0 6H3v1h18v-1z"></path></svg>
+            </button>
+            <div onclick="setView('home')" class="flex items-center gap-1 cursor-pointer" title="EduStream Home">
+                <div class="bg-yt-red text-white p-1 rounded-lg flex items-center justify-center flex-shrink-0">
+                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path d="M10 15l5.19-3L10 9v6z"></path></svg>
+                </div>
+                <span class="text-lg sm:text-xl font-semibold tracking-tighter hidden min-[440px]:block">EduStream</span>
+            </div>
+        </div>
+
+        <div class="flex items-center flex-1 max-w-[580px] mx-2 sm:mx-10 relative">
+            <div class="flex w-full items-center relative">
+                <div class="flex items-center w-full bg-yt-search border border-yt-searchBorder rounded-l-full px-3 py-0.5 focus-within:border-blue-500">
+                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 text-yt-textSec mr-2 hidden md:block"><path d="M20.87 20.17l-5.59-5.59C16.35 13.35 17 11.75 17 10c0-3.87-3.13-7-7-7s-7 3.13-7 7 3.13 7 7 7c1.75 0 3.35-.65 4.58-1.71l5.59 5.59.7-.71zM10 16c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6z"></path></svg>
+                    <input type="text" id="searchInput" onfocus="showSearchHistory()" onblur="setTimeout(hideSearchHistory, 200)" oninput="applySearch()" class="w-full bg-transparent border-none outline-none text-white h-8 sm:h-9 text-xs sm:text-base placeholder-yt-textSec" placeholder="Search...">
+                </div>
+                <button onclick="triggerSearchButton()" class="bg-yt-searchBtn border border-l-0 border-yt-searchBorder rounded-r-full px-3 sm:px-5 h-[34px] sm:h-[40px] hover:bg-yt-hover transition flex items-center justify-center flex-shrink-0" title="Search">
+                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 sm:w-5 sm:h-5"><path d="M20.87 20.17l-5.59-5.59C16.35 13.35 17 11.75 17 10c0-3.87-3.13-7-7-7s-7 3.13-7 7 3.13 7 7 7c1.75 0 3.35-.65 4.58-1.71l5.59 5.59.7-.71zM10 16c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6z"></path></svg>
+                </button>
+            </div>
+           
+            <div id="searchHistoryDropdown" class="hidden absolute top-11 left-0 right-0 bg-[#212121] border border-yt-searchBorder rounded-xl shadow-2xl overflow-hidden z-50">
+                <div id="historyItemsList"></div>
+                <div class="p-2 border-t border-yt-searchBorder/50 text-right">
+                    <button onclick="clearSearchHistory()" class="text-xs text-red-400 hover:text-red-300 px-2 py-1 rounded hover:bg-yt-hover transition">Clear History</button>
+                </div>
+            </div>
+
+            <button onclick="startVoiceSearch()" class="hidden md:flex bg-yt-searchBtn rounded-full w-10 h-10 ml-4 items-center justify-center hover:bg-yt-hover flex-shrink-0 transition" title="Search with your voice">
+                <svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path d="M12 3c-1.66 0-3 1.34-3 3v6c0 1.66 1.34 3 3 3s3-1.34 3-3V6c0-1.66-1.34-3-3-3zm0 13.5c-2.8 0-5.2-1.92-5.83-4.5h-1.04c.67 3.11 3.39 5.43 6.37 5.5v2.5h1v-2.5c2.98-.07 5.7-2.39 6.37-5.5h-1.04c-.63 2.58-3.03 4.5-5.83 4.5z"></path></svg>
+            </button>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-4 flex-shrink-0">
+            <button onclick="toggleFilters()" class="p-1.5 sm:p-2 rounded-full hover:bg-yt-hover transition" title="Advanced Filters">
+                <svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 sm:w-6 sm:h-6"><path d="M21 6H3V5h18v1zm-6 5H3v1h12v-1zm-6 6H3v1h6v-1z"></path></svg>
+            </button>
+            <button onclick="toggleChat()" class="flex items-center gap-1 px-2.5 py-1.5 bg-blue-500/20 text-blue-400 rounded-full hover:bg-blue-500/30 transition text-xs sm:text-sm font-medium border border-blue-500/30">
+                <span>✨</span><span class="hidden sm:inline">Ask AI</span>
+            </button>
+            <div id="authContainer">
+                <button onclick="openAuthModal()" class="px-2.5 py-1.5 border border-blue-500 text-blue-400 font-medium text-xs sm:text-sm rounded-full hover:bg-blue-500/10 transition">Sign In</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="flex flex-1 min-h-0 overflow-hidden">
+        <aside class="w-[72px] xl:w-60 h-full overflow-y-auto hidden sm:flex flex-col bg-yt-bg pb-4 flex-shrink-0 border-r border-yt-searchBorder/10">
+            <div class="p-2 xl:px-3 flex flex-col gap-1 w-full mt-2">
+                <a href="javascript:void(0)" onclick="setView('home')" id="side-home" class="sidebar-link flex xl:flex-row flex-col items-center xl:justify-start justify-center gap-1 xl:gap-5 px-1 py-4 xl:py-2.5 rounded-lg bg-yt-hover text-white w-full transition">
+                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M12 4.435L20 12v9h-5v-6H9v6H4v-9l8-7.565M12 2L2 11.5h3V22h5v-6h4v6h5v-10.5h3L12 2z"></path></svg>
+                    <span class="text-[10px] xl:text-sm overflow-hidden text-ellipsis">Home</span>
+                </a>
+                <a href="javascript:void(0)" onclick="setView('shorts')" id="side-shorts" class="sidebar-link flex xl:flex-row flex-col items-center xl:justify-start justify-center gap-1 xl:gap-5 px-1 py-4 xl:py-2.5 rounded-lg hover:bg-yt-hover text-white w-full transition">
+                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M17.77 10.32l-1.2-.5L18 9.06c1.84-.85 2.64-3.03 1.79-4.87C18.95 2.35 16.76 1.55 14.92 2.4l-8.04 3.7c-1.63.75-2.4 2.63-1.85 4.34L3.8 11.68l1.2.5-1.43.76c-1.84.85-2.64 3.03-1.79 4.87.84 1.84 3.03 2.64 4.87 1.79l8.04-3.7c1.63-.75 2.4-2.63 1.85-4.34l1.23-.76-1.2-.5zM10 14.65v-5.3L15 12l-5 2.65z"></path></svg>
+                    <span class="text-[10px] xl:text-sm overflow-hidden text-ellipsis">Shorts</span>
+                </a>
+                <a href="javascript:void(0)" onclick="setView('upload')" id="side-upload" class="sidebar-link flex xl:flex-row flex-col items-center xl:justify-start justify-center gap-1 xl:gap-5 px-1 py-4 xl:py-2.5 rounded-lg hover:bg-yt-hover text-white w-full transition">
+                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zM8 15.01l1.41 1.41L11 14.84V19h2v-4.16l1.59 1.59L16 15.01 12.01 11 8 15.01z"></path></svg>
+                    <span class="text-[10px] xl:text-sm overflow-hidden text-ellipsis">Upload</span>
+                </a>
+                <a href="javascript:void(0)" onclick="setView('downloads')" id="side-downloads" class="sidebar-link flex xl:flex-row flex-col items-center xl:justify-start justify-center gap-1 xl:gap-5 px-1 py-4 xl:py-2.5 rounded-lg hover:bg-yt-hover text-white w-full transition">
+                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M11.9 3.75c-4.55 0-8.23 3.7-8.23 8.25H.92l3.57 3.57.04.13 3.7-3.7H5.5c0-3.54 2.87-6.42 6.4-6.42 3.53 0 6.4 2.88 6.4 6.42s-2.87 6.42-6.4 6.42c-1.52 0-2.91-.53-4.02-1.42l-1.32 1.32C8.1 20.82 9.9 21.5 11.9 21.5c4.55 0 8.23-3.7 8.23-8.25s-3.68-8.5-8.23-8.5zm-1.85 5.37v4.58l3.96 2.36.75-1.22-3.23-1.92V9.12h-1.48z"></path></svg>
+                    <span class="text-[10px] xl:text-sm overflow-hidden text-ellipsis">Library</span>
+                </a>
+            </div>
+            <div class="hidden xl:block border-t border-yt-searchBorder my-3 w-[90%] mx-auto"></div>
+            <div class="hidden xl:flex flex-col gap-1 w-full px-3">
+                <h3 class="font-semibold text-base px-3 py-2 text-yt-textSec text-xs uppercase tracking-wider">Explore Modules</h3>
+                <a href="javascript:void(0)" onclick="setSubject('Physics', document.querySelectorAll('.chip-btn')[1])" class="flex items-center gap-5 px-3 py-2.5 rounded-lg hover:bg-yt-hover text-white transition">
+                    <span class="text-xl w-6 text-center">⚛️</span><span class="text-sm">Physics</span>
+                </a>
+                <a href="javascript:void(0)" onclick="setSubject('Chemistry', document.querySelectorAll('.chip-btn')[2])" class="flex items-center gap-5 px-3 py-2.5 rounded-lg hover:bg-yt-hover text-white transition">
+                    <span class="text-xl w-6 text-center">🧪</span><span class="text-sm">Chemistry</span>
+                </a>
+                <a href="javascript:void(0)" onclick="setSubject('Biology', document.querySelectorAll('.chip-btn')[3])" class="flex items-center gap-5 px-3 py-2.5 rounded-lg hover:bg-yt-hover text-white transition">
+                    <span class="text-xl w-6 text-center">🧬</span><span class="text-sm">Biology</span>
+                </a>
+            </div>
+        </aside>
+
+        <main class="flex-1 overflow-y-auto bg-yt-bg flex flex-col relative shorts-container" id="mainScrollArea">
+           
+            <div id="filterHeaderBar" class="sticky top-0 bg-yt-bg/95 backdrop-blur-sm z-30 flex flex-col border-b border-yt-searchBorder/30">
+                <div id="advancedFilters" class="hidden p-4 bg-yt-search border-b border-yt-searchBorder flex-wrap gap-4 items-center">
+                    <span class="text-sm font-semibold text-yt-textSec uppercase tracking-wider">Advanced Options</span>
+                    <select id="filterGrade" onchange="applySearch()" class="px-3 py-1.5 bg-yt-chip border border-yt-searchBorder rounded-lg text-sm text-white focus:outline-none">
+                        <option value="all">All Grades</option>
+                        <option value="Grade 10">Grade 10</option>
+                        <option value="Grade 11">Grade 11</option>
+                        <option value="Grade 12">Grade 12</option>
+                    </select>
+                    <select id="filterMedium" onchange="applySearch()" class="px-3 py-1.5 bg-yt-chip border border-yt-searchBorder rounded-lg text-sm text-white focus:outline-none">
+                        <option value="all">All Mediums</option>
+                        <option value="English">English</option>
+                        <option value="Tamil">Tamil</option>
+                        <option value="Sinhala">Sinhala</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center px-4 py-3 gap-3 overflow-x-auto hide-scroll">
+                    <button onclick="setSubject('all', this)" class="chip-btn px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap bg-yt-chipActive text-black transition">All</button>
+                    <button onclick="setSubject('Physics', this)" class="chip-btn px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap bg-yt-chip hover:bg-yt-chipHover text-white transition">Physics</button>
+                    <button onclick="setSubject('Chemistry', this)" class="chip-btn px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap bg-yt-chip hover:bg-yt-chipHover text-white transition">Chemistry</button>
+                    <button onclick="setSubject('Biology', this)" class="chip-btn px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap bg-yt-chip hover:bg-yt-chipHover text-white transition">Biology</button>
+                </div>
+            </div>
+
+            <div id="videoGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-y-10 gap-x-4 p-4 sm:p-6 pb-28"></div>
+
+            <div id="shortsFeedView" class="hidden h-full w-full pb-20 pt-4 flex flex-col items-center"></div>
+
+            <div id="uploadView" class="hidden p-4 md:p-8 max-w-3xl w-full mx-auto pb-28">
+                <div class="bg-yt-search border border-yt-searchBorder rounded-2xl p-6 shadow-2xl">
+                    <h2 class="text-2xl font-bold text-white mb-6">Upload Content to Cloud Server (Supabase Storage)</h2>
+                    
+                    <div class="flex gap-4 mb-6 border-b border-yt-searchBorder pb-4">
+                        <button onclick="setUploadType('video')" id="uploadTypeVideo" class="px-4 py-2 rounded-full bg-white text-black font-semibold text-sm transition">Standard Video</button>
+                        <button onclick="setUploadType('short')" id="uploadTypeShort" class="px-4 py-2 rounded-full bg-yt-chip text-white hover:bg-yt-chipHover font-semibold text-sm transition">YouTube Short</button>
+                    </div>
+
+                    <form onsubmit="handleUploadSubmit(event)" class="flex flex-col gap-5">
+                        <div onclick="document.getElementById('cloudFileInput').click()" class="border-2 border-dashed border-yt-searchBorder rounded-xl p-10 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-yt-hover transition bg-yt-bg relative">
+                            <input type="file" id="cloudFileInput" accept="video/*" class="hidden" required onchange="handleFileSelect(event)">
+                            <div class="bg-yt-chip rounded-full p-4 mb-3">
+                                <svg viewBox="0 0 24 24" fill="currentColor" class="w-8 h-8 text-yt-textSec"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zM8 15.01l1.41 1.41L11 14.84V19h2v-4.16l1.59 1.59L16 15.01 12.01 11 8 15.01z"></path></svg>
+                            </div>
+                            <p id="cloudUploadStatus" class="text-sm text-white font-medium mb-1">Select video file to stream</p>
+                            <p class="text-xs text-yt-textSec">MP4 or supported media format</p>
+                            <button type="button" class="mt-4 bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded font-medium text-sm transition">Choose File</button>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wider text-yt-textSec mb-1.5">Subject</label>
+                                <select id="uploadSubject" class="w-full bg-yt-bg border border-yt-searchBorder rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-blue-500 transition">
+                                    <option value="Physics">Physics</option>
+                                    <option value="Chemistry">Chemistry</option>
+                                    <option value="Biology">Biology</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wider text-yt-textSec mb-1.5">Grade Level</label>
+                                <select id="uploadGrade" class="w-full bg-yt-bg border border-yt-searchBorder rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-blue-500 transition">
+                                    <option value="Grade 10">Grade 10</option>
+                                    <option value="Grade 11">Grade 11</option>
+                                    <option value="Grade 12">Grade 12</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wider text-yt-textSec mb-1.5">Language Medium</label>
+                                <select id="uploadMedium" class="w-full bg-yt-bg border border-yt-searchBorder rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-blue-500 transition">
+                                    <option value="English">English</option>
+                                    <option value="Tamil">Tamil</option>
+                                    <option value="Sinhala">Sinhala</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-yt-textSec mb-1.5">Title (required)</label>
+                            <input type="text" id="uploadTitle" required class="w-full bg-yt-bg border border-yt-searchBorder rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-blue-500 transition" placeholder="Add a title that describes your lesson">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-yt-textSec mb-1.5">Description</label>
+                            <textarea rows="3" id="uploadDescription" class="w-full bg-yt-bg border border-yt-searchBorder rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-blue-500 transition resize-none" placeholder="Tell viewers about this module"></textarea>
+                        </div>
+
+                        <div id="cloudUploadProgressContainer" class="hidden w-full bg-yt-chip h-2.5 rounded-full overflow-hidden relative">
+                            <div id="cloudUploadProgressBar" class="bg-blue-500 h-full w-0 transition-all duration-100"></div>
+                        </div>
+
+                        <div class="flex justify-end gap-3 mt-4 pt-4 border-t border-yt-searchBorder">
+                            <button type="button" onclick="setView('home')" class="px-4 py-2 rounded-lg hover:bg-yt-hover text-sm font-medium transition text-white">Cancel</button>
+                            <button type="submit" id="submitUploadBtn" class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded-lg font-medium text-sm transition">Upload to Server</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div id="watchPlayerView" class="hidden p-4 md:p-8 max-w-[1100px] w-full mx-auto pb-28">
+                <button onclick="setView('home')" class="mb-4 flex items-center gap-2 text-sm text-blue-400 hover:text-blue-300 font-medium transition bg-yt-chip px-3 py-2 rounded-lg w-max">
+                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg>
+                    Back to Feed
+                </button>
+               
+                <div class="relative w-full aspect-video rounded-xl bg-black shadow-xl mb-4 group overflow-hidden flex items-center justify-center" id="customPlayerContainer">
+                    <video id="mainActivePlayer" class="w-full h-full cursor-pointer bg-black" src="" playsinline></video>
+                   
+                    <div id="centerPlayIcon" class="absolute pointer-events-none w-16 h-16 bg-black/50 rounded-full flex items-center justify-center text-white opacity-0 transition-opacity duration-300 transform scale-150">
+                        <svg viewBox="0 0 24 24" fill="currentColor" class="w-10 h-10 ml-1"><path d="M8 5v14l11-7z"/></svg>
+                    </div>
+
+                    <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/90 to-transparent pt-12 pb-2 px-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col gap-1 z-10">
+                        <div class="w-full relative flex items-center">
+                            <input type="range" id="progressSlider" class="player-timeline" min="0" max="100" value="0" step="0.1">
+                        </div>
+                        <div class="flex items-center justify-between text-white mt-1">
+                            <div class="flex items-center gap-2 sm:gap-4">
+                                <button id="playPauseBtn" class="p-2 hover:text-white text-gray-200 transition">
+                                    <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M8 5v14l11-7z"/></svg>
+                                    <svg id="pauseIcon" viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6 hidden"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                                </button>
+                                <button id="muteBtn" class="p-2 hover:text-white text-gray-200 transition">
+                                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+                                </button>
+                                <div class="text-xs sm:text-sm font-medium tracking-wide mt-0.5 select-none">
+                                    <span id="currentTimeDisplay">0:00</span> <span class="text-yt-textSec mx-1">/</span> <span id="durationDisplay">0:00</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2 relative">
+                                <span id="activeQualityBadge" class="text-[10px] bg-white/20 px-1.5 py-0.5 rounded font-bold tracking-wide mr-1 text-gray-200">1080p</span>
+                               
+                                <button onclick="toggleQualityMenu(event)" class="p-2 hover:text-white text-gray-200 transition relative block" title="Settings">
+                                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5.-38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0-.43-.17-.47-.41l-.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.49-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+                                </button>
+                               
+                                <div id="playerQualityMenu" class="hidden absolute bottom-12 right-0 bg-black/95 backdrop-blur border border-white/10 rounded-xl py-2 w-36 shadow-2xl z-50 flex flex-col">
+                                    <span class="text-[10px] text-gray-400 px-3 py-1 font-bold uppercase tracking-wider">Quality</span>
+                                    <button onclick="changeVideoQuality('1080p')" class="quality-opt-btn flex items-center justify-between px-3 py-1.5 text-xs text-white hover:bg-white/10 text-left font-medium transition">
+                                        <span>1080p <span class="text-[9px] text-red-500 font-bold ml-1">HD</span></span>
+                                        <span class="check-mark text-red-500">✓</span>
+                                    </button>
+                                    <button onclick="changeVideoQuality('720p')" class="quality-opt-btn flex items-center justify-between px-3 py-1.5 text-xs text-white hover:bg-white/10 text-left font-medium transition">
+                                        <span>720p</span>
+                                        <span class="check-mark text-red-500 hidden">✓</span>
+                                    </button>
+                                    <button onclick="changeVideoQuality('360p')" class="quality-opt-btn flex items-center justify-between px-3 py-1.5 text-xs text-white hover:bg-white/10 text-left font-medium transition">
+                                        <span>360p</span>
+                                        <span class="check-mark text-red-500 hidden">✓</span>
+                                    </button>
+                                </div>
+
+                                <button id="fullscreenBtn" class="p-2 hover:text-white text-gray-200 transition">
+                                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <h1 id="watchPlayerTitle" class="text-xl md:text-2xl font-bold text-white mb-2">Video Title</h1>
+                <div class="flex flex-wrap gap-3 items-center justify-between border-b border-yt-searchBorder pb-4 mb-4">
+                    <div class="flex items-center gap-3">
+                        <div id="watchPlayerSubjectAvatar" class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-base">P</div>
+                        <div>
+                            <p id="watchPlayerSubject" class="font-bold text-sm text-white">Physics Module</p>
+                            <p id="watchPlayerGrade" class="text-xs text-yt-textSec">Grade Level</p>
+                        </div>
+                    </div>
+                    <button onclick="triggerDownloadCurrent()" id="downloadBtnUi" class="flex items-center gap-2 bg-yt-chip hover:bg-yt-chipHover transition text-white px-4 py-2 rounded-full font-medium text-sm">
+                        <svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"></path></svg>
+                        <span>Download Offline</span>
+                    </button>
+                </div>
+               
+                <div class="p-4 bg-yt-chip rounded-xl mb-6">
+                    <div class="flex items-center gap-2 text-sm font-semibold text-white mb-1">
+                        <span id="watchPlayerViews">0 views</span><span>•</span><span id="watchPlayerTime">Date added</span>
+                    </div>
+                    <p id="watchPlayerDescriptionBody" class="text-sm text-yt-textSec leading-relaxed">Welcome to this comprehensive EduStream digital lesson.</p>
+                </div>
+
+                <div class="mt-8 border-t border-yt-searchBorder/40 pt-6">
+                    <h3 class="text-lg font-bold text-white mb-6 flex items-center gap-2">
+                        <span id="commentCountHeader">0</span> Comments
+                    </h3>
+                   
+                    <div class="flex items-start gap-3 mb-8">
+                        <div id="commentUserAvatar" class="w-10 h-10 rounded-full bg-purple-600 flex items-center justify-center text-sm font-semibold text-white flex-shrink-0">U</div>
+                        <div class="flex-1">
+                            <input type="text" id="newCommentInput" onfocus="showCommentButtons()" class="w-full bg-transparent border-b border-yt-searchBorder focus:border-white outline-none text-sm text-white pb-1 transition placeholder-yt-textSec" placeholder="Add a comment...">
+                            <div id="commentActionButtons" class="hidden justify-end gap-3 mt-2">
+                                <button onclick="hideCommentButtons()" class="px-3 py-1.5 rounded-full hover:bg-yt-hover text-sm text-white transition font-medium">Cancel</button>
+                                <button onclick="submitUserComment()" class="px-4 py-1.5 bg-blue-500 hover:bg-blue-600 rounded-full text-sm text-white font-medium shadow transition">Comment</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="commentsFeedList" class="flex flex-col gap-6"></div>
+                </div>
+            </div>
+
+            <div id="downloadsView" class="hidden p-4 sm:p-6 pb-28 w-full max-w-7xl mx-auto">
+                <div class="mb-8 p-6 bg-yt-search border border-yt-searchBorder rounded-2xl flex items-center gap-6 shadow-xl">
+                    <div id="libraryAvatar" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-zinc-700 text-white text-2xl sm:text-3xl font-bold flex items-center justify-center">U</div>
+                    <div>
+                        <h2 id="libraryAccountName" class="text-xl sm:text-2xl font-bold text-white">Guest User</h2>
+                        <p id="libraryAccountEmail" class="text-sm text-yt-textSec mt-1">Sign in to sync your profile</p>
+                        <div class="mt-3 text-xs bg-yt-chip px-2.5 py-1 rounded-md inline-block font-semibold text-yt-textSec border border-yt-searchBorder/50">Free Tier</div>
+                    </div>
+                </div>
+
+                <div class="mb-10">
+                    <div class="flex items-center justify-between mb-6 border-b border-yt-searchBorder pb-3">
+                        <div class="flex items-center gap-3">
+                            <svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6 text-white"><path d="M14.97 16.95L10 13.87V7h2v5.76l4.03 2.49-1.06 1.7zM12 3c-4.96 0-9 4.04-9 9s4.04 9 9 9 9-4.04 9-9-4.04-9-9-9zm0-1c5.52 0 10 4.48 10 10s-4.48 10-10 10S2 17.52 2 12 6.48 2 12 2z"></path></svg>
+                            <h2 class="text-2xl font-bold text-white">Watch History</h2>
+                        </div>
+                        <button onclick="clearWatchHistory()" class="text-sm text-yt-textSec hover:text-white font-medium transition">Clear History</button>
+                    </div>
+                    <div id="historyGrid" class="flex overflow-x-auto hide-scroll gap-4 pb-4"></div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-6 border-b border-yt-searchBorder pb-3">
+                        <div class="flex items-center gap-3">
+                            <svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6 text-white"><path d="M17 18v1H6v-1h11zm-.5-6.6l-.7-.7-3.8 3.7V4h-1v10.4l-3.8-3.8-.7.7 5 5 5-4.9z"></path></svg>
+                            <h2 class="text-2xl font-bold text-white">Offline Downloads</h2>
+                        </div>
+                        <button onclick="clearAllDownloads()" class="text-sm text-red-400 hover:text-red-300 font-medium transition">Remove All</button>
+                    </div>
+                    <div id="downloadsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-y-10 gap-x-4"></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div id="aiChatbot" class="fixed right-0 top-14 bottom-0 w-full sm:w-[400px] bg-yt-bg border-l border-yt-searchBorder transform translate-x-full transition-transform duration-300 z-50 flex flex-col shadow-2xl">
+        <div class="h-14 border-b border-yt-searchBorder bg-yt-search flex items-center justify-between px-4 flex-shrink-0">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-cyan-400 flex items-center justify-center text-white text-sm">🤖</div>
+                <div class="flex flex-col">
+                    <span class="text-sm font-bold text-white flex items-center gap-2">EduBot AI <span class="w-2 h-2 rounded-full bg-green-500"></span></span>
+                    <span class="text-[10px] text-yt-textSec">Science Assistant</span>
+                </div>
+            </div>
+            <button onclick="toggleChat()" class="p-2 hover:bg-yt-hover rounded-full transition">
+                <svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z"></path></svg>
+            </button>
+        </div>
+        <div id="chatMessages" class="flex-1 overflow-y-auto p-4 flex flex-col gap-4 bg-yt-bg">
+            <div class="flex gap-3 max-w-[90%]">
+                <div class="w-7 h-7 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center flex-shrink-0 text-xs">🤖</div>
+                <div class="flex flex-col gap-1">
+                    <span class="text-[11px] font-medium text-yt-textSec">EduBot</span>
+                    <div class="bg-yt-chip text-sm text-white px-3 py-2 rounded-2xl rounded-tl-sm">
+                        Hello! Let me know if you need help understanding any physics, chemistry, or biology concepts or working on your application source code.
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="p-3 border-t border-yt-searchBorder bg-yt-search flex-shrink-0">
+            <div class="flex items-end gap-2 bg-yt-bg border border-yt-searchBorder rounded-xl pr-1 focus-within:border-blue-500 overflow-hidden">
+                <textarea id="chatInput" rows="1" placeholder="Chat with AI..." onkeypress="handleKeyPress(event)" class="w-full bg-transparent outline-none text-white text-sm p-3 resize-none max-h-32 hide-scroll"></textarea>
+                <button onclick="sendMessage()" class="p-2 mb-1 text-blue-400 hover:bg-blue-500/20 rounded-full transition flex-shrink-0">
+                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 transform rotate-[-90deg]"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="sm:hidden fixed bottom-0 w-full h-14 bg-yt-bg border-t border-yt-searchBorder flex items-center justify-around z-40 pb-1 flex-shrink-0">
+        <a href="javascript:void(0)" onclick="setView('home')" id="mob-home" class="flex flex-col items-center gap-1 text-white w-16"><svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path d="M12 4.435L20 12v9h-5v-6H9v6H4v-9l8-7.565M12 2L2 11.5h3V22h5v-6h4v6h5v-10.5h3L12 2z"></path></svg><span class="text-[10px]">Home</span></a>
+        <a href="javascript:void(0)" onclick="setView('shorts')" id="mob-shorts" class="flex flex-col items-center gap-1 text-yt-textSec hover:text-white w-16 transition"><svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path d="M17.77 10.32l-1.2-.5L18 9.06c1.84-.85 2.64-3.03 1.79-4.87C18.95 2.35 16.76 1.55 14.92 2.4l-8.04 3.7c-1.63.75-2.4 2.63-1.85 4.34L3.8 11.68l1.2.5-1.43.76c-1.84.85-2.64 3.03-1.79 4.87.84 1.84 3.03 2.64 4.87 1.79l8.04-3.7c1.63-.75 2.4-2.63 1.85-4.34l1.23-.76-1.2-.5zM10 14.65v-5.3L15 12l-5 2.65z"></path></svg><span class="text-[10px]">Shorts</span></a>
+        <a href="javascript:void(0)" onclick="setView('upload')" id="mob-upload" class="flex flex-col items-center gap-1 text-yt-textSec hover:text-white w-16 transition"><svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zM8 15.01l1.41 1.41L11 14.84V19h2v-4.16l1.59 1.59L16 15.01 12.01 11 8 15.01z"></path></svg><span class="text-[10px]">Upload</span></a>
+        <a href="javascript:void(0)" onclick="setView('downloads')" id="mob-downloads" class="flex flex-col items-center gap-1 text-yt-textSec hover:text-white w-16 transition"><svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path d="M11.9 3.75c-4.55 0-8.23 3.7-8.23 8.25H.92l3.57 3.57.04.13 3.7-3.7H5.5c0-3.54 2.87-6.42 6.4-6.42 3.53 0 6.4 2.88 6.4 6.42s-2.87 6.42-6.4 6.42c-1.52 0-2.91-.53-4.02-1.42l-1.32 1.32C8.1 20.82 9.9 21.5 11.9 21.5c4.55 0 8.23-3.7 8.23-8.25s-3.68-8.5-8.23-8.5zm-1.85 5.37v4.58l3.96 2.36.75-1.22-3.23-1.92V9.12h-1.48z"></path></svg><span class="text-[10px]">Library</span></a>
+    </div>
+
+    <div id="authModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-[100] p-4">
+        <div class="bg-yt-search border border-yt-searchBorder w-full max-w-sm rounded-2xl p-6 relative shadow-2xl">
+            <button onclick="closeAuthModal()" class="absolute top-4 right-4 p-1 hover:bg-yt-hover rounded-full text-yt-textSec hover:text-white transition">
+                <svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z"></path></svg>
+            </button>
+            <div class="text-center mb-6">
+                <div class="bg-yt-red text-white p-2 rounded-xl inline-flex items-center justify-center mb-3">
+                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M10 15l5.19-3L10 9v6z"></path></svg>
+                </div>
+                <h3 id="authModalTitle" class="text-xl font-bold text-white">Sign in to EduStream</h3>
+                <p id="authModalDesc" class="text-xs text-yt-textSec mt-1">Access your courses and offline library</p>
+            </div>
+            <form onsubmit="handleAuthSubmit(event)" class="flex flex-col gap-4">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-yt-textSec mb-1.5">Email Address</label>
+                    <input id="authEmailInput" type="email" required class="w-full bg-yt-bg border border-yt-searchBorder rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-blue-500 transition" placeholder="name@domain.com">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-yt-textSec mb-1.5">Password</label>
+                    <input id="authPasswordInput" type="password" required class="w-full bg-yt-bg border border-yt-searchBorder rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-blue-500 transition" placeholder="••••••••">
+                </div>
+                <button type="submit" id="authSubmitBtn" class="w-full bg-blue-500 hover:bg-blue-600 font-semibold text-sm text-white py-2.5 rounded-lg transition shadow-md mt-2">Sign In</button>
+                <div class="text-center mt-2">
+                    <p class="text-xs text-yt-textSec">
+                        <span id="authToggleMsg">Don't have an account?</span> 
+                        <button type="button" onclick="toggleAuthMode()" id="authToggleBtn" class="text-blue-400 font-medium hover:underline ml-1">Create Account</button>
+                    </p>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // --- KEY INITIALIZATION BLOCK ---
+        // Replace with your real Supabase configurations
+        const SUPABASE_URL = "https://your-supabase-project.supabase.co";
+        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6...";
+        
+        // Connect Client Instance 
+        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        // Fallbacks Local Memory State Storage Arrays
+        let activeCloudVideos = [];
+        let isSignUpMode = false;
+        
+        const defaultShorts = [
+            { id: 101, title: "Fleming's Left Hand Rule Explained in 60s 🧲", channel: "@PhysicsOLevel", likes: "14K", comments: "128", url: "https://www.w3schools.com/html/mov_bbb.mp4" },
+            { id: 102, title: "Python vs Flutter: Which to learn first? 💻", channel: "@CodeWithMe", likes: "8.2K", comments: "45", url: "https://www.w3schools.com/html/movie.mp4" },
+            { id: 103, title: "The Magnus Effect: How Spinners Drift the Ball 🏏", channel: "@SportsScience", likes: "45K", comments: "892", url: "https://www.w3schools.com/html/mov_bbb.mp4" }
+        ];
+
+        let currentSubject = 'all';
+        let currentView = 'home';
+        let activeVideo = null;
+        let downloadedIds = [];
+        let watchHistoryIds = []; 
+        let loggedInUser = null;
+        let activeQuality = '1080p';
+        
+        let targetUploadType = 'video';
+        let cloudSelectedFile = null;
+
+        const videoElement = document.getElementById('mainActivePlayer');
+        const playPauseBtn = document.getElementById('playPauseBtn');
+        const playIcon = document.getElementById('playIcon');
+        const pauseIcon = document.getElementById('pauseIcon');
+        const progressSlider = document.getElementById('progressSlider');
+        const currentTimeDisplay = document.getElementById('currentTimeDisplay');
+        const durationDisplay = document.getElementById('durationDisplay');
+        const centerPlayIcon = document.getElementById('centerPlayIcon');
+
+        // --- AUTHENTICATION LAYER MANAGEMENT ---
+        function toggleAuthMode() {
+            isSignUpMode = !isSignUpMode;
+            document.getElementById('authModalTitle').innerText = isSignUpMode ? "Create EduStream Account" : "Sign in to EduStream";
+            document.getElementById('authModalDesc').innerText = isSignUpMode ? "Join us to access live sync curriculum vaults" : "Access your courses and offline library";
+            document.getElementById('authSubmitBtn').innerText = isSignUpMode ? "Sign Up" : "Sign In";
+            document.getElementById('authToggleMsg').innerText = isSignUpMode ? "Already have an account?" : "Don't have an account?";
+            document.getElementById('authToggleBtn').innerText = isSignUpMode ? "Sign In" : "Create Account";
+        }
+
+        async function handleAuthSubmit(e) {
+            e.preventDefault();
+            const email = document.getElementById('authEmailInput').value.trim();
+            const password = document.getElementById('authPasswordInput').value.trim();
+            
+            if(!email || !password) return;
+
+            if (isSignUpMode) {
+                const { data, error } = await supabase.auth.signUp({ email, password });
+                if (error) return alert("Sign-Up Error: " + error.message);
+                alert("Registration Successful! Please check your email inbox folder for validation links.");
+                toggleAuthMode();
+            } else {
+                const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+                if (error) return alert("Sign-In Failed: " + error.message);
+                updateAuthUserState(data.user);
+                closeAuthModal();
+            }
+        }
+
+        function updateAuthUserState(user) {
+            if (user) {
+                loggedInUser = user.email;
+                const nameBase = user.email.split('@')[0];
+                const firstInitial = nameBase.charAt(0).toUpperCase();
+
+                document.getElementById('authContainer').innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-sm font-semibold text-white cursor-pointer select-none" title="${user.email}">${firstInitial}</div>
+                        <button onclick="handleLogOut()" class="text-xs text-yt-textSec hover:text-red-400 transition ml-1">Sign Out</button>
+                    </div>`;
+                
+                document.getElementById('commentUserAvatar').innerText = firstInitial;
+                document.getElementById('commentUserAvatar').classList.replace('bg-purple-600', 'bg-blue-600');
+                document.getElementById('libraryAvatar').innerText = firstInitial;
+                document.getElementById('libraryAvatar').classList.replace('bg-zinc-700', 'bg-blue-600');
+                document.getElementById('libraryAccountName').innerText = nameBase;
+                document.getElementById('libraryAccountEmail').innerText = user.email;
+            } else {
+                loggedInUser = null;
+                document.getElementById('authContainer').innerHTML = `<button onclick="openAuthModal()" class="px-2.5 py-1.5 border border-blue-500 text-blue-400 font-medium text-xs sm:text-sm rounded-full hover:bg-blue-500/10 transition">Sign In</button>`;
+                document.getElementById('commentUserAvatar').innerText = "U";
+                document.getElementById('commentUserAvatar').className = "w-10 h-10 rounded-full bg-purple-600 flex items-center justify-center text-sm font-semibold text-white flex-shrink-0";
+                document.getElementById('libraryAvatar').innerText = "U";
+                document.getElementById('libraryAvatar').className = "w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-zinc-700 text-white text-2xl sm:text-3xl font-bold flex items-center justify-center";
+                document.getElementById('libraryAccountName').innerText = "Guest User";
+                document.getElementById('libraryAccountEmail').innerText = "Sign in to sync your profile";
+            }
+        }
+
+        async function handleLogOut() {
+            await supabase.auth.signOut();
+            updateAuthUserState(null);
+            alert("Signed out from cloud session.");
+        }
+
+        async function checkActiveSession() {
+            const { data } = await supabase.auth.getSession();
+            if (data?.session) {
+                updateAuthUserState(data.session.user);
+            }
+        }
+
+        // --- DATABASE & STORAGE ARCHITECTURE ENGINE ---
+        async function fetchVideosFromCloud() {
+            // edustream_videos டேபிளிலிருந்து தரவுகளைப் பெறுதல்
+            const { data, error } = await supabase
+                .from('edustream_videos')
+                .select('*')
+                .order('created_at', { ascending: false });
+
+            if (error) {
+                console.error("Cloud Database Fetch Failure:", error.message);
+                // Supabase டேபிள் இல்லை என்றால் உங்களுடைய பழைய Mock Array-ஐயே பயன்படுத்தும் fallback:
+                activeCloudVideos = [
+                    { id: 1, title: "Turning Effect of Forces Explained with Practical Examples", subject: "Physics", grade: "Grade 11", medium: "English", views: "14K views", time: "2 days ago", duration: "12:45", video_url: "https://www.w3schools.com/html/mov_bbb.mp4", description: "Learn about moments, balancing principles, and structural analysis models." },
+                    { id: 2, title: "Equivalent Resistance Arrays: Series & Parallel Explained", subject: "Physics", grade: "Grade 12", medium: "English", views: "8.2K views", time: "5 hours ago", duration: "18:20", video_url: "https://www.w3schools.com/html/movie.mp4", description: "Step-by-step resolution of complex resistor reduction arrays." },
+                    { id: 3, title: "Acid-Base Titration Dynamics | Strong vs Weak Acids", subject: "Chemistry", grade: "Grade 10", medium: "Tamil", views: "22K views", time: "1 week ago", duration: "08:15", video_url: "https://www.w3schools.com/html/mov_bbb.mp4", description: "Color changes, indicator matching, and neutralization endpoints." },
+                    { id: 4, title: "Human Digestive System: Full 3D Animation Breakdown", subject: "Biology", grade: "Grade 11", medium: "Sinhala", views: "56K views", time: "3 weeks ago", duration: "24:10", video_url: "https://www.w3schools.com/html/movie.mp4", description: "Comprehensive structural overview of human gastrointestinal tracts." }
+                ];
+            } else {
+                activeCloudVideos = data;
+            }
+            applySearch();
+        }
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                cloudSelectedFile = file;
+                document.getElementById('cloudUploadStatus').innerText = `Selected File Cache Object: ${file.name}`;
+            }
+        }
+
+        async function handleUploadSubmit(e) {
+            e.preventDefault();
+            
+            if (!cloudSelectedFile) {
+                alert("Please select a valid local binary media file first.");
+                return;
+            }
+
+            const title = document.getElementById('uploadTitle').value.trim();
+            const desc = document.getElementById('uploadDescription').value.trim() || 'No explicit description added.';
+            const subject = document.getElementById('uploadSubject').value;
+            const grade = document.getElementById('uploadGrade').value;
+            const medium = document.getElementById('uploadMedium').value;
+
+            const progressContainer = document.getElementById('cloudUploadProgressContainer');
+            const progressBar = document.getElementById('cloudUploadProgressBar');
+            const submitBtn = document.getElementById('submitUploadBtn');
+            
+            progressContainer.classList.remove('hidden');
+            progressBar.style.width = `20%`;
+            submitBtn.disabled = true;
+            submitBtn.innerText = "Uploading to Cloud Storage...";
+
+            // 1. Supabase Bucket-ல் வீடியோவை அப்லோட் செய்தல்
+            const fileExt = cloudSelectedFile.name.split('.').pop();
+            const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
+            const filePath = `vault/${fileName}`;
+
+            const { data: storageData, error: storageError } = await supabase.storage
+                .from('edustream-media')
+                .upload(filePath, cloudSelectedFile);
+
+            if (storageError) {
+                alert("Storage Upload Failed: " + storageError.message);
+                progressContainer.classList.add('hidden');
+                submitBtn.disabled = false;
+                submitBtn.innerText = "Upload to Server";
+                return;
+            }
+
+            progressBar.style.width = `70%`;
+
+            // 2. அப்லோட் செய்யப்பட்ட வீடியோவின் Public URL-ஐப் பெறுதல்
+            const { data: publicUrlData } = supabase.storage
+                .from('edustream-media')
+                .getPublicUrl(filePath);
+
+            const finalMediaPublicUrl = publicUrlData.publicUrl;
+
+            // 3. edustream_videos டேபிளில் தரவைச் சேமித்தல்
+            const { error: dbError } = await supabase
+                .from('edustream_videos')
+                .insert([{
+                    title: title,
+                    description: desc,
+                    subject: subject,
+                    grade: grade,
+                    medium: medium,
+                    video_url: finalMediaPublicUrl,
+                    views: "0 views",
+                    duration: "3:40"
+                }]);
+
+            progressBar.style.width = `100%`;
+
+            if (dbError) {
+                alert("Database Sync Failure: " + dbError.message);
+            } else {
+                alert("Success! Your lesson asset has mounted onto Supabase Server Stream Cloud Vault.");
+                document.getElementById('uploadTitle').value = '';
+                document.getElementById('uploadDescription').value = '';
+                cloudSelectedFile = null;
+                document.getElementById('cloudUploadStatus').innerText = "Select video file to stream";
+                setView('home');
+                await fetchVideosFromCloud();
+            }
+
+            progressContainer.classList.add('hidden');
+            progressBar.style.width = '0%';
+            submitBtn.disabled = false;
+            submitBtn.innerText = "Upload to Server";
+        }
+
+        async function renderCommentsFeed(videoId) {
+            const feed = document.getElementById('commentsFeedList');
+            
+            // edustream_comments டேபிளிலிருந்து குறிப்பிட்ட வீடியோவின் கமெண்ட்களைப் பெறுதல்
+            const { data: cloudComments, error } = await supabase
+                .from('edustream_comments')
+                .select('*')
+                .eq('video_id', videoId)
+                .order('created_at', { ascending: false });
+
+            let list = [];
+            if (!error && cloudComments) {
+                list = cloudComments;
+            }
+
+            document.getElementById('commentCountHeader').innerText = list.length;
+            feed.innerHTML = '';
+
+            if(list.length === 0) {
+                feed.innerHTML = `<p class="text-sm text-yt-textSec py-4">No comments yet on this module asset. Be the first to start conversation!</p>`;
+                return;
+            }
+
+            list.forEach(cmt => {
+                feed.innerHTML += `
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-full bg-zinc-700 text-white font-bold flex items-center justify-center text-sm flex-shrink-0 select-none">
+                            ${(cmt.author || "A").charAt(0).toUpperCase()}
+                        </div>
+                        <div class="flex-1">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="text-xs font-bold text-white">${cmt.author || "Anonymous Scholar"}</span>
+                                <span class="text-[10px] text-yt-textSec">${cmt.time || "Just now"}</span>
+                            </div>
+                            <p class="text-sm text-gray-200 leading-relaxed">${cmt.text}</p>
+                            <div class="flex items-center gap-4 mt-2 text-yt-textSec">
+                                <button class="flex items-center gap-1 hover:text-white text-xs transition">
+                                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>
+                                    <span>${cmt.likes || 0}</span>
+                                </button>
+                                <button class="hover:text-white transition">
+                                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M19 15h4V3h-4v12zm-4 2c0 1.1-.9 2-2 2H6.69l-.95 4.57-.03.32c0 .41.17.79.44 1.06L7.83 23l6.59-6.59c.37-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2H4c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57z"/></svg>
+                                </button>
+                                <button class="text-xs font-semibold hover:text-white transition px-2 py-1 rounded-full hover:bg-yt-hover">Reply</button>
+                            </div>
+                        </div>
+                    </div>`;
+            });
+        }
+
+        async function submitUserComment() {
+            const inputField = document.getElementById('newCommentInput');
+            const commentText = inputField.value.trim();
+            if(!commentText || !activeVideo) return;
+
+            const authorName = loggedInUser ? loggedInUser.split('@')[0] : "Anonymous Scholar";
+           
+            // Supabase-ல் கமெண்ட்டை இன்செர்ட் செய்தல்
+            const { error } = await supabase
+                .from('edustream_comments')
+                .insert([{
+                    video_id: activeVideo.id,
+                    author: authorName,
+                    text: commentText,
+                    likes: 0,
+                    time: "Just now"
+                }]);
+
+            if (error) {
+                console.error("Failed to commit comment down to server cloud:", error.message);
+            }
+
+            inputField.value = '';
+            hideCommentButtons();
+            await renderCommentsFeed(activeVideo.id);
+        }
+
+        // --- INTERFACE CLOUD DATA GRID MAPPING ---
+        function displayVideos(videosToRender) {
+            const grid = document.getElementById('videoGrid');
+            grid.innerHTML = '';
+           
+            if(videosToRender.length === 0) {
+                grid.innerHTML = `<div class="col-span-full text-center py-20"><p class="text-lg text-yt-textSec">No matching curriculum practical lessons loaded from server nodes.</p></div>`;
+                return;
+            }
+
+            videosToRender.forEach(video => {
+                const colorCode = video.subject === 'Physics' ? 'bg-blue-600' : video.subject === 'Chemistry' ? 'bg-green-600' : 'bg-red-600';
+               
+                grid.innerHTML += `
+                    <div class="group flex flex-col gap-3 relative">
+                        <div onclick="launchVideo(${video.id})" class="cursor-pointer relative aspect-video rounded-xl overflow-hidden bg-[#222]">
+                            <video class="w-full h-full object-cover" muted onmouseover="this.play()" onmouseout="this.pause(); this.currentTime=0;" preload="metadata">
+                                <source src="${video.video_url}" type="video/mp4">
+                            </video>
+                            <div class="absolute bottom-1.5 right-1.5 bg-black/80 text-white text-xs font-medium px-1.5 py-0.5 rounded">
+                                ${video.duration || '0:59'}
+                            </div>
+                        </div>
+                        <div class="flex gap-3 pr-2">
+                            <div class="w-9 h-9 rounded-full ${colorCode} flex items-center justify-center text-white font-bold flex-shrink-0 mt-0.5 text-sm cursor-pointer">
+                                ${video.subject.charAt(0)}
+                            </div>
+                            <div class="flex flex-col flex-1 cursor-pointer" onclick="launchVideo(${video.id})">
+                                <h3 class="text-sm font-semibold text-[#f1f1f1] line-clamp-2 group-hover:text-blue-400 transition pr-4" title="${video.title}">${video.title}</h3>
+                                <div class="text-xs text-yt-textSec mt-1 hover:text-white transition">${video.subject} Academy • ${video.grade}</div>
+                                <div class="text-xs text-yt-textSec flex items-center gap-1 mt-0.5">
+                                    <span>${video.views}</span><span class="text-[10px]">•</span><span>${video.time || 'Cloud Asset'}</span>
+                                </div>
+                                <span class="inline-block px-1.5 py-0.5 bg-yt-chip text-yt-textSec text-[10px] rounded mt-1.5 w-max uppercase tracking-wider font-semibold">${video.medium}</span>
+                            </div>
+                           
+                            <div class="relative flex-shrink-0">
+                                <button onclick="toggleCardMenu(event, ${video.id})" class="text-yt-textSec hover:text-white p-1 rounded-full hover:bg-yt-chip transition">
+                                    <svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path d="M12 16.5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5-1.5-.67-1.5-1.5.67-1.5 1.5-1.5zM10.5 12c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5-.67-1.5-1.5-1.5-1.5.67-1.5 1.5zm0-6c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5-.67-1.5-1.5-1.5-1.5.67-1.5 1.5z"></path></svg>
+                                </button>
+                                <div id="card-menu-${video.id}" class="card-dropdown-menu hidden absolute right-0 top-8 bg-[#282828] rounded-xl shadow-2xl w-48 z-40 py-2 border border-yt-searchBorder">
+                                    <button onclick="cardMenuConfigureQuality(event, ${video.id})" class="flex items-center gap-3 px-4 py-2 text-sm text-white hover:bg-yt-chipHover w-full text-left transition">
+                                        Quality Settings
+                                    </button>
+                                    <button onclick="cardMenuDownload(${video.id})" class="flex items-center gap-3 px-4 py-2 text-sm text-white hover:bg-yt-chipHover w-full text-left transition">
+                                        Download Video
+                                    </button>
+                                    <button class="flex items-center gap-3 px-4 py-2 text-sm text-white hover:bg-yt-chipHover w-full text-left transition">
+                                        Not Interested
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>`;
+            });
+        }
+
+        function launchVideo(id) {
+            const target = activeCloudVideos.find(v => v.id === id);
+            if(!target) return;
+            activeVideo = target;
+           
+            if (!watchHistoryIds.includes(id)) watchHistoryIds.unshift(id);
+            populateHistory();
+
+            videoElement.src = target.video_url;
+            videoElement.load();
+            videoElement.play();
+            updatePlayPauseUI(false);
+           
+            document.getElementById('watchPlayerTitle').innerText = target.title;
+            document.getElementById('watchPlayerSubject').innerText = target.subject + " Academy";
+            document.getElementById('watchPlayerGrade').innerText = target.grade + " Module (" + target.medium + " Medium)";
+            document.getElementById('watchPlayerViews').innerText = target.views;
+            document.getElementById('watchPlayerTime').innerText = target.time || 'Cloud Media Source';
+            document.getElementById('watchPlayerDescriptionBody').innerText = target.description;
+           
+            const avatar = document.getElementById('watchPlayerSubjectAvatar');
+            avatar.innerText = target.subject.charAt(0);
+            avatar.className = `w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-base ${target.subject === 'Physics' ? 'bg-blue-600' : target.subject === 'Chemistry' ? 'bg-green-600' : 'bg-red-600'}`;
+
+            updateDownloadButtonUi(id);
+            renderCommentsFeed(id);
+            setView('watch');
+        }
+
+        // --- CORE REMAINING UTILITIES FROM PREVIOUS BASECODE ---
+        function populateShorts() {
+            const feed = document.getElementById('shortsFeedView');
+            feed.innerHTML = '';
+            defaultShorts.forEach((short) => {
+                feed.innerHTML += `
+                    <div class="short-item h-[calc(100vh-140px)] max-h-[800px] aspect-[9/16] relative bg-black rounded-2xl mb-6 flex-shrink-0 snap-center shadow-xl group overflow-hidden">
+                        <video class="shorts-video w-full h-full object-cover cursor-pointer" loop playsinline src="${short.url}"></video>
+                        <div class="absolute bottom-0 left-0 right-16 p-4 bg-gradient-to-t from-black/80 to-transparent flex flex-col gap-2 z-10 pointer-events-none">
+                            <div class="flex items-center gap-2">
+                                <div class="w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold text-xs">${short.channel.charAt(1).toUpperCase()}</div>
+                                <span class="font-bold text-sm text-white">${short.channel}</span>
+                                <button class="bg-white text-black px-3 py-1 rounded-full text-xs font-bold pointer-events-auto hover:bg-gray-200">Subscribe</button>
+                            </div>
+                            <p class="text-sm text-white font-medium line-clamp-2">${short.title}</p>
+                        </div>
+                        <div class="absolute bottom-4 right-2 flex flex-col gap-4 items-center z-10">
+                            <button class="flex flex-col items-center gap-1 group/btn"><div class="w-10 h-10 rounded-full bg-black/40 flex items-center justify-center group-hover/btn:bg-black/60 transition"><svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6 text-white"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg></div><span class="text-xs font-semibold text-white">${short.likes}</span></button>
+                            <button class="flex flex-col items-center gap-1 group/btn"><div class="w-10 h-10 rounded-full bg-black/40 flex items-center justify-center group-hover/btn:bg-black/60 transition"><svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6 text-white"><path d="M19 15h4V3h-4v12zm-4 2c0 1.1-.9 2-2 2H6.69l-.95 4.57-.03.32c0 .41.17.79.44 1.06L7.83 23l6.59-6.59c.37-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2H4c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57z"/></svg></div><span class="text-xs font-semibold text-white">Dislike</span></button>
+                            <button class="flex flex-col items-center gap-1 group/btn"><div class="w-10 h-10 rounded-full bg-black/40 flex items-center justify-center group-hover/btn:bg-black/60 transition"><svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6 text-white"><path d="M18 4H6c-1.1 0-2 .9-2 2v12.99c0 .55.44 1 1 1.01.27 0 .52-.11.71-.29L8 16h10c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-5 10h-2v-2h2v2zm0-3h-2V6h2v5z"></path></svg></div><span class="text-xs font-semibold text-white">${short.comments}</span></button>
+                            <button class="flex flex-col items-center gap-1 group/btn"><div class="w-10 h-10 rounded-full bg-black/40 flex items-center justify-center group-hover/btn:bg-black/60 transition"><svg viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6 text-white transform -rotate-90"><path d="M11 21h-1l1-7H7.5c-.58 0-1.05-.47-1.05-1.05 0-.25.09-.5.25-.69l9.5-10.26h1l-1 7H19.5c.58 0 1.05 1.05 0 .25-.09.5-.25.69l-9.5 10.26z"/></svg></div><span class="text-xs font-semibold text-white">Share</span></button>
+                        </div>
+                        <div class="absolute inset-0 z-0 cursor-pointer" onclick="toggleShortPlay(this)"></div>
+                    </div>`;
+            });
+        }
+
+        function toggleShortPlay(overlayElement) {
+            const video = overlayElement.parentElement.querySelector('video');
+            video.paused ? video.play() : video.pause();
+        }
+
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.relative.flex-shrink-0')) document.querySelectorAll('.card-dropdown-menu').forEach(menu => menu.classList.add('hidden'));
+            if (!e.target.closest('#playerQualityMenu') && !e.target.closest('button[onclick="toggleQualityMenu(event)"]')) document.getElementById('playerQualityMenu').classList.add('hidden');
+        });
+
+        function toggleCardMenu(event, id) {
+            event.stopPropagation();
+            document.querySelectorAll('.card-dropdown-menu').forEach(menu => { if (menu.id !== `card-menu-${id}`) menu.classList.add('hidden'); });
+            document.getElementById(`card-menu-${id}`).classList.toggle('hidden');
+        }
+
+        function cardMenuConfigureQuality(event, id) {
+            event.stopPropagation();
+            document.getElementById(`card-menu-${id}`).classList.add('hidden');
+            launchVideo(id);
+            setTimeout(() => toggleQualityMenu(event), 150);
+        }
+
+        function cardMenuDownload(id) {
+            document.getElementById(`card-menu-${id}`).classList.add('hidden');
+            if (!downloadedIds.includes(id)) { downloadedIds.push(id); populateDownloads(); }
+            alert("Video compiled down into browser cache storage!");
+        }
+
+        function setUploadType(type) {
+            targetUploadType = type;
+            const videoBtn = document.getElementById('uploadTypeVideo');
+            const shortBtn = document.getElementById('uploadTypeShort');
+            videoBtn.className = type === 'video' ? "px-4 py-2 rounded-full bg-white text-black font-semibold text-sm transition" : "px-4 py-2 rounded-full bg-yt-chip text-white hover:bg-yt-chipHover font-semibold text-sm transition";
+            shortBtn.className = type === 'short' ? "px-4 py-2 rounded-full bg-white text-black font-semibold text-sm transition" : "px-4 py-2 rounded-full bg-yt-chip text-white hover:bg-yt-chipHover font-semibold text-sm transition";
+        }
+
+        function getSearchCache() { let cache = localStorage.getItem('eduStreamSearchHistory'); return cache ? JSON.parse(cache) : []; }
+        function appendSearchToCache(query) {
+            if(!query || query.trim() === '') return;
+            let cache = getSearchCache().filter(item => item.toLowerCase() !== query.toLowerCase());
+            cache.unshift(query.trim()); if(cache.length > 5) cache.pop();
+            localStorage.setItem('eduStreamSearchHistory', JSON.stringify(cache));
+        }
+
+        function showSearchHistory() {
+            const cache = getSearchCache(); if(cache.length === 0) return hideSearchHistory();
+            const container = document.getElementById('historyItemsList'); container.innerHTML = '';
+            cache.forEach(term => {
+                container.innerHTML += `<div onclick="selectHistoryQuery('${term}')" class="flex items-center gap-3 px-4 py-2 hover:bg-white/5 cursor-pointer text-sm text-white transition"><svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 text-yt-textSec flex-shrink-0"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg><span class="font-medium">${term}</span></div>`;
+            });
+            document.getElementById('searchHistoryDropdown').classList.remove('hidden');
+        }
+        function hideSearchHistory() { document.getElementById('searchHistoryDropdown').classList.add('hidden'); }
+        function clearSearchHistory() { localStorage.removeItem('eduStreamSearchHistory'); hideSearchHistory(); }
+        function selectHistoryQuery(term) { document.getElementById('searchInput').value = term; setView('home'); applySearch(); }
+        function triggerSearchButton() { appendSearchToCache(document.getElementById('searchInput').value); setView('home'); applySearch(); }
+
+        function toggleQualityMenu(event) { if(event) event.stopPropagation(); document.getElementById('playerQualityMenu').classList.toggle('hidden'); }
+        function changeVideoQuality(resLabel) {
+            if(!videoElement.src) return; activeQuality = resLabel;
+            const ts = videoElement.currentTime; const wasPlaying = !videoElement.paused;
+            document.getElementById('activeQualityBadge').innerText = resLabel;
+            videoElement.pause(); currentTimeDisplay.innerText = "Buffering stream node...";
+            setTimeout(() => { videoElement.currentTime = ts; if (wasPlaying) { videoElement.play(); updatePlayPauseUI(false); } document.getElementById('playerQualityMenu').classList.add('hidden'); }, 300);
+        }
+
+        function showCommentButtons() { document.getElementById('commentActionButtons').style.display = 'flex'; }
+        function hideCommentButtons() { document.getElementById('commentActionButtons').style.display = 'none'; document.getElementById('newCommentInput').value = ''; }
+
+        function togglePlayPause() { videoElement.paused ? (videoElement.play(), updatePlayPauseUI(false), showCenterIcon(false)) : (videoElement.pause(), updatePlayPauseUI(true), showCenterIcon(true)); }
+        function updatePlayPauseUI(isPaused) { isPaused ? (playIcon.classList.remove('hidden'), pauseIcon.classList.add('hidden')) : (playIcon.classList.add('hidden'), pauseIcon.classList.remove('hidden')); }
+        function showCenterIcon(isPaused) {
+            centerPlayIcon.innerHTML = isPaused ? '<svg viewBox="0 0 24 24" fill="currentColor" class="w-10 h-10 ml-1"><path d="M8 5v14l11-7z"/></svg>' : '<svg viewBox="0 0 24 24" fill="currentColor" class="w-10 h-10"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+            centerPlayIcon.classList.remove('opacity-0', 'scale-150'); centerPlayIcon.classList.add('opacity-100', 'scale-100');
+            setTimeout(() => { centerPlayIcon.classList.remove('opacity-100', 'scale-100'); centerPlayIcon.classList.add('opacity-0', 'scale-150'); }, 400);
+        }
+
+        playPauseBtn.addEventListener('click', togglePlayPause);
+        videoElement.addEventListener('click', togglePlayPause);
+        videoElement.addEventListener('loadedmetadata', () => { durationDisplay.innerText = formatTime(videoElement.duration); progressSlider.max = Math.floor(videoElement.duration); });
+        videoElement.addEventListener('timeupdate', () => {
+            if (currentTimeDisplay.innerText !== "Buffering...") currentTimeDisplay.innerText = formatTime(videoElement.currentTime);
+            progressSlider.value = videoElement.currentTime;
+            const pct = (videoElement.currentTime / videoElement.duration) * 100;
+            progressSlider.style.background = `linear-gradient(to right, #ff0000 ${pct}%, rgba(255, 255, 255, 0.3) ${pct}%)`;
+        });
+        progressSlider.addEventListener('input', (e) => { videoElement.currentTime = e.target.value; });
+        document.getElementById('fullscreenBtn').addEventListener('click', () => { const c = document.getElementById('customPlayerContainer'); !document.fullscreenElement ? c.requestFullscreen() : document.exitFullscreen(); });
+        document.getElementById('muteBtn').addEventListener('click', () => { videoElement.muted = !videoElement.muted; });
+        function formatTime(s) { if(isNaN(s)) return "0:00"; const m = Math.floor(s/60); const sec = Math.floor(s%60); return `${m}:${sec < 10 ? '0' : ''}${sec}`; }
+
+        function populateHistory() {
+            const container = document.getElementById('historyGrid'); container.innerHTML = '';
+            const items = watchHistoryIds.map(id => activeCloudVideos.find(v => v.id === id)).filter(v => v);
+            if(items.length === 0) { container.innerHTML = `<p class="text-yt-textSec text-sm">No recently viewed logs available.</p>`; return; }
+            items.forEach(v => {
+                container.innerHTML += `<div class="flex-shrink-0 w-64 group flex flex-col gap-2 cursor-pointer relative" onclick="launchVideo(${v.id})"><div class="relative aspect-video rounded-xl overflow-hidden bg-[#222]"><div class="w-full h-full bg-[#1e1e1e] flex items-center justify-center text-xs text-yt-textSec p-2 text-center font-medium">${v.subject} Module</div><div class="absolute bottom-0 left-0 h-1 bg-red-600 w-full opacity-80"></div></div><h4 class="text-sm font-semibold text-white line-clamp-2 mt-1">${v.title}</h4></div>`;
+            });
+        }
+        function clearWatchHistory() { watchHistoryIds = []; populateHistory(); }
+
+        function populateDownloads() {
+            const container = document.getElementById('downloadsGrid'); container.innerHTML = '';
+            const items = activeCloudVideos.filter(v => downloadedIds.includes(v.id));
+            if(items.length === 0) { container.innerHTML = `<div class="col-span-full py-10 text-center text-yt-textSec">No asset cache found inside Local Vault.</div>`; return; }
+            items.forEach(video => {
+                const colorCode = video.subject === 'Physics' ? 'bg-blue-600' : video.subject === 'Chemistry' ? 'bg-green-600' : 'bg-red-600';
+                container.innerHTML += `
+                    <div class="group flex flex-col gap-3 cursor-pointer relative">
+                        <div onclick="launchVideo(${video.id})" class="relative aspect-video rounded-xl overflow-hidden bg-[#222]"><div class="w-full h-full bg-[#1e1e1e] flex items-center justify-center text-xs text-yt-textSec">Offline Local Cache Module</div></div>
+                        <div class="flex gap-2 justify-between items-start">
+                            <div class="flex gap-2" onclick="launchVideo(${video.id})">
+                                <div class="w-7 h-7 rounded-full ${colorCode} flex items-center justify-center text-white font-bold text-xs mt-0.5">${video.subject.charAt(0)}</div>
+                                <div class="flex flex-col"><h4 class="text-xs font-semibold text-white line-clamp-2">${video.title}</h4><span class="text-[11px] text-yt-textSec">${video.subject} • ${video.grade}</span></div>
+                            </div>
+                            <button onclick="removeSingleDownload(${video.id})" class="text-yt-textSec hover:text-red-400 p-1"><svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"></path></svg></button>
+                        </div>
+                    </div>`;
+            });
+        }
+        function updateDownloadButtonUi(id) {
+            const btn = document.getElementById('downloadBtnUi');
+            btn.innerHTML = downloadedIds.includes(id) ? `<svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 text-green-400"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg><span class="text-green-400">Offline Synced</span>` : `<svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"></path></svg><span>Download Offline</span>`;
+        }
+        function triggerDownloadCurrent() { if(!activeVideo) return; downloadedIds.includes(activeVideo.id) ? downloadedIds = downloadedIds.filter(id => id !== activeVideo.id) : downloadedIds.push(activeVideo.id); updateDownloadButtonUi(activeVideo.id); populateDownloads(); }
+        function removeSingleDownload(id) { downloadedIds = downloadedIds.filter(idx => idx !== id); populateDownloads(); if(activeVideo && activeVideo.id === id) updateDownloadButtonUi(id); }
+        function clearAllDownloads() { downloadedIds = []; populateDownloads(); if(activeVideo) updateDownloadButtonUi(activeVideo.id); }
+
+        function setView(viewName) {
+            currentView = viewName;
+            document.getElementById('mainScrollArea').scrollTop = 0;
+            viewName === 'shorts' ? document.getElementById('mainScrollArea').classList.add('shorts-container') : document.getElementById('mainScrollArea').classList.remove('shorts-container');
+            
+            document.getElementById('videoGrid').classList.toggle('hidden', viewName !== 'home');
+            document.getElementById('watchPlayerView').classList.toggle('hidden', viewName !== 'watch');
+            document.getElementById('shortsFeedView').classList.toggle('hidden', viewName !== 'shorts');
+            document.getElementById('downloadsView').classList.toggle('hidden', viewName !== 'downloads');
+            document.getElementById('uploadView').classList.toggle('hidden', viewName !== 'upload');
+            document.getElementById('filterHeaderBar').classList.toggle('hidden', viewName !== 'home');
+            
+            if(viewName !== 'watch') { videoElement.pause(); updatePlayPauseUI(true); }
+            if(viewName !== 'shorts') document.querySelectorAll('.shorts-video').forEach(v => { v.pause(); v.currentTime = 0; });
+        }
+
+        function applySearch() {
+            const searchVal = document.getElementById('searchInput').value.toLowerCase();
+            const gradeVal = document.getElementById('filterGrade').value;
+            const mediumVal = document.getElementById('filterMedium').value;
+            
+            const filtered = activeCloudVideos.filter(item => {
+                const matchesSearch = item.title.toLowerCase().includes(searchVal);
+                const matchesSubject = (currentSubject === 'all' || item.subject === currentSubject);
+                const matchesGrade = (gradeVal === 'all' || item.grade === gradeVal);
+                const matchesMedium = (mediumVal === 'all' || item.medium === mediumVal);
+                return matchesSearch && matchesSubject && matchesGrade && matchesMedium;
+            });
+            displayVideos(filtered);
+        }
+
+        document.getElementById('searchInput').addEventListener('keypress', function(e) { if(e.key === 'Enter') { appendSearchToCache(this.value); hideSearchHistory(); this.blur(); } });
+        function setSubject(subject, btnElement) {
+            currentSubject = subject;
+            document.querySelectorAll('.chip-btn').forEach(btn => btn.className = "chip-btn px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap bg-yt-chip hover:bg-yt-chipHover text-white transition");
+            btnElement.className = "chip-btn px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap bg-yt-chipActive text-black transition";
+            setView('home'); applySearch();
+        }
+        function toggleFilters() { const p = document.getElementById('advancedFilters'); p.classList.toggle('hidden'); p.classList.toggle('flex'); }
+        function startVoiceSearch() {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return alert("Browser does not support voice input features.");
+            const recognition = new SR();
+            recognition.onstart = () => { document.getElementById('searchInput').value = ''; document.getElementById('searchInput').placeholder = "Listening..."; };
+            recognition.onresult = (e) => { document.getElementById('searchInput').value = e.results[0][0].transcript; triggerSearchButton(); };
+            recognition.start();
+        }
+
+        function openAuthModal() { document.getElementById('authModal').classList.replace('hidden', 'flex'); }
+        function closeAuthModal() { document.getElementById('authModal').classList.replace('flex', 'hidden'); }
+
+        function toggleChat() { document.getElementById('aiChatbot').classList.toggle('translate-x-full'); }
+        function handleKeyPress(e) { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }
+        function appendMessage(text, sender, id = null) {
+            const m = document.getElementById('chatMessages'); const w = document.createElement('div'); if(id) w.id = id;
+            w.className = sender === 'user' ? "flex gap-3 max-w-[90%] self-end flex-row-reverse" : "flex gap-3 max-w-[90%]";
+            const av = sender === 'user' ? `<div class="w-7 h-7 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs">U</div>` : `<div class="w-7 h-7 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center text-xs">🤖</div>`;
+            w.innerHTML = `${av}<div class="flex flex-col gap-1 ${sender === 'user' ? 'items-end' : ''}"><span class="text-[11px] font-medium text-yt-textSec">${sender === 'user' ? 'You' : 'EduBot'}</span><div class="${sender === 'user' ? 'bg-blue-600' : 'bg-yt-chip'} text-sm text-white px-3 py-2 rounded-2xl rounded-tl-sm">${text}</div></div>`;
+            m.appendChild(w); m.scrollTo({ top: m.scrollHeight, behavior: 'smooth' });
+        }
+        function sendMessage() {
+            const inp = document.getElementById('chatInput'); const txt = inp.value.trim(); if (!txt) return;
+            appendMessage(txt, 'user'); inp.value = ''; const loadId = 'loading-' + Date.now(); appendMessage("Thinking...", 'ai', loadId);
+            setTimeout(() => {
+                document.getElementById(loadId)?.remove();
+                let r = "I can analyze textbook equations step-by-step. Drop your query constraints here!";
+                if (txt.toLowerCase().includes("hi") || txt.toLowerCase().includes("hello")) r = "Hello there! How can I help you study today?";
+                appendMessage(r, 'ai');
+            }, 600);
+        }
+
+        // --- LIFE CYCLE INITIALIZATION HOOK ---
+        window.onload = async () => { 
+            await checkActiveSession();
+            await fetchVideosFromCloud(); 
+            populateShorts();
+            populateDownloads(); 
+            populateHistory();
+        };
+    </script>
+</body>
+</html>
+
